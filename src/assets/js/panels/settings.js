@@ -5,6 +5,7 @@
 
 import { changePanel, accountSelect, database, Slider, config, setStatus, popup, appdata, setBackground, setPerformanceMode, isPerformanceModeEnabled } from '../utils.js'
 import snow from '../snow.js';
+import { gameState, repairInstallation } from '../utils/gameFiles.js';
 const { ipcRenderer } = require('electron');
 const os = require('os');
 const fs = require('fs');
@@ -432,6 +433,8 @@ class Settings {
             }
         })
 
+        document.querySelector('.repair-btn').addEventListener('click', () => this.handleRepair());
+
         const resetConfigBtn = document.querySelector('.reset-config-btn');
         const deleteAllBtn = document.querySelector('.delete-all-btn');
 
@@ -447,6 +450,38 @@ class Settings {
             });
         }
 
+    }
+
+    async handleRepair() {
+        const showMessage = (title, content) =>
+            new popup().openPopup({ title, content, color: 'var(--color)', options: true });
+
+        if (gameState.busy) {
+            return showMessage('Reparar instalación', 'Cierra el juego o espera a que termine la descarga.');
+        }
+
+        const result = await new Promise(resolve => {
+            new popup().openDialog({
+                title: 'Reparar instalación',
+                content: 'Se volverán a descargar las librerías, las versiones del juego y Java.<br><br>Tus mundos, mods y ajustes no se tocan. ¿Continuar?',
+                options: true,
+                callback: resolve
+            });
+        });
+        if (result === 'cancel' || gameState.busy) return;
+
+        gameState.busy = true;
+        try {
+            new popup().openPopup({ title: 'Reparar instalación', content: 'Borrando archivos...', color: 'var(--color)' });
+            const directory = this.config.dataDirectory;
+            await repairInstallation(path.join(await appdata(), process.platform == 'darwin' ? directory : `.${directory}`));
+            showMessage('Reparación lista', 'Pulsa "Jugar" para volver a descargar los archivos.');
+        } catch (error) {
+            console.error('Error al reparar la instalación:', error);
+            showMessage('No se pudo reparar', `Cierra Minecraft e inténtalo de nuevo.<br><br>${error.message}`);
+        } finally {
+            gameState.busy = false;
+        }
     }
 
     async handleResetConfig() {

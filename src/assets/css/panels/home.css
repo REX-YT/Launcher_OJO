@@ -434,6 +434,25 @@
     border-radius: 10px;
 }
 
+.info-starting-game-detail {
+    font-size: 0.8rem;
+    min-height: 1.2em;
+}
+
+.cancel-download-btn {
+    margin-top: 0.3rem;
+    padding: 4px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    cursor: pointer;
+}
+
+.cancel-download-btn:hover {
+    background: var(--box-button-hover);
+}
+
 .button-container {
     display: flex;
     flex-direction: column;

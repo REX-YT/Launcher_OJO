@@ -652,12 +652,14 @@ body.performance-mode * {
     font-weight: bold;
   }
   
+  .repair-btn,
   .reset-config-btn {
     background-color: var(--box-button);
     color: white;
     border: 1px solid rgba(255, 255, 255, 0.2);
   }
   
+  .repair-btn:hover,
   .reset-config-btn:hover {
     background-color: var(--box-button-hover);
   }

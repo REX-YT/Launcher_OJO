@@ -6,6 +6,7 @@ import { config, database, logger, changePanel, appdata, setStatus, pkg, popup,
     discordAccount, toggleMusic, fadeOutAudio, setBackgroundMusic, getUsername } from '../utils.js'
 import { escapeHTML, sanitizeHTML } from '../utils/sanitize.js'
 import snow from '../snow.js'
+import { gameState, removeFilesSince, describeDownload } from '../utils/gameFiles.js'
 
 const { Launch } = require('minecraft-java-core')
 const { shell, ipcRenderer } = require('electron')
@@ -16,6 +17,7 @@ class Home {
     async init(config) {
         this.config = config;
         this.db = new database();
+        this.cleanCancelledDownload()
         this.news()
         this.socialLick()
         this.startrandomNotis()
@@ -504,7 +506,30 @@ class Home {
         }
     }
 
+async dataPath() {
+    const directory = this.config.dataDirectory;
+    return `${await appdata()}/${process.platform == 'darwin' ? directory : `.${directory}`}`;
+}
+
+// Al cancelar se recarga la ventana; aquí se borra lo que quedó a medias
+async cleanCancelledDownload() {
+    const since = Number(localStorage.getItem('cancelledDownload'));
+    if (!since) return;
+    gameState.busy = true;
+    try {
+        removeFilesSince(await this.dataPath(), since);
+        localStorage.removeItem('cancelledDownload');
+    } catch (error) {
+        console.error('No se pudo limpiar la descarga cancelada:', error);
+    } finally {
+        gameState.busy = false;
+    }
+}
+
 async startGame() {
+    if (gameState.busy) return;
+    gameState.busy = true;
+    const startedAt = Date.now();
     let launch = new Launch();
     const configClient = await this.db.readData('configClient');
     const instance = await config.getInstanceList(true); // al jugar, datos recientes
@@ -522,7 +547,7 @@ async startGame() {
         url: options.url,
         authenticator,
         timeout: 15000,
-        path: `${await appdata()}/${process.platform == 'darwin' ? this.config.dataDirectory : `.${this.config.dataDirectory}`}`,
+        path: await this.dataPath(),
         instance: options.name,
         version: options.loadder.minecraft_version,
         detached: configClient.launcher_config.closeLauncher !== "close-all",
@@ -557,7 +582,34 @@ async startGame() {
     progressBar.value = 0;
     ipcRenderer.send('main-window-progress-load');
 
+    const detail = document.querySelector('.info-starting-game-detail');
+    const cancelButton = document.querySelector('.cancel-download-btn');
+    let speed = 0;
+    detail.textContent = '';
+    cancelButton.style.display = '';
+    cancelButton.disabled = false;
+    cancelButton.onclick = () => {
+        cancelButton.disabled = true;
+        infoStarting.textContent = 'Cancelando...';
+        // La librería no permite detener la descarga: recargar la ventana es lo que la corta
+        localStorage.setItem('cancelledDownload', startedAt);
+        ipcRenderer.send('main-window-progress-reset');
+        ipcRenderer.send('main-window-reload');
+    };
+
+    // Terminada la descarga ya no se puede cancelar
+    const endDownload = () => {
+        cancelButton.style.display = 'none';
+        detail.textContent = '';
+    };
+
     // --- VINCULAR EVENTOS ---
+
+    launch.on('speed', (bytesPerSecond) => speed = bytesPerSecond);
+    launch.on('estimated', (seconds) => detail.textContent = describeDownload(speed, seconds));
+
+    // El parcheado del cargador lanza otro proceso que no se puede cortar
+    launch.on('patch', endDownload);
 
     launch.on('progress', (progress, size) => {
         if (!size || size <= 0) return;
@@ -572,6 +624,7 @@ async startGame() {
     launch.on('check', (progress, size) => {
         if (!size || size <= 0) return;
         const percent = Math.min(((progress / size) * 100).toFixed(0), 100);
+        detail.textContent = '';
         infoStarting.innerHTML = `Verificación ${percent}%`;
         ipcRenderer.send('main-window-progress', { progress, size });
         progressBar.value = progress;
@@ -580,6 +633,7 @@ async startGame() {
 
     launch.on('data', (e) => {
         snow.setGameRunning(true);
+        endDownload();
         progressBar.style.display = "none";
         if (configClient.launcher_config.closeLauncher === 'close-launcher') {
             ipcRenderer.send("main-window-hide");
@@ -591,6 +645,7 @@ async startGame() {
 
     launch.on('close', (code) => {
         snow.setGameRunning(false);
+        gameState.busy = false;
         if (configClient.launcher_config.closeLauncher === 'close-launcher') {
             ipcRenderer.send("main-window-show");
         }
@@ -612,6 +667,8 @@ async startGame() {
             msg.includes('ECONNRESET');
 
         snow.setGameRunning(false);
+        gameState.busy = false;
+        endDownload();
         ipcRenderer.send('main-window-progress-reset');
 
         if (isNetworkError) {
