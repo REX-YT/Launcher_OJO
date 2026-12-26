@@ -2,11 +2,8 @@ const { ipcRenderer, shell } = require('electron');
 const pkg = require('../package.json');
 const os = require('os');
 import { config, database } from './utils.js';
+import { sanitizeHTML } from './utils/sanitize.js';
 const nodeFetch = require("node-fetch");
-require('dotenv').config();
-
-
-const API_TOKEN = process.env.API_TOKEN || '';
 
 class Splash {
     constructor() {
@@ -26,40 +23,13 @@ class Splash {
         });
     }
 
-    async fetchSplashes() {
-        try {
-            const url = `${pkg.url}/api/getSplashes.php`;
-                        const res = await nodeFetch(url, {
-                headers: { 'X-Launcher-Token': API_TOKEN }
-            });
-            if (res.ok) {
-                return await res.json();
-            } else {
-                throw new Error(`HTTP ${res.status}`);
-            }
-
-        } catch (error) {
-            console.error('Error al cagar los splashes, usando los default:', error);
-            return null;
-        }
-    }
-
     async startAnimation() {
-        let defaultSplashes = [
+        const splashes = [
             { "message": "Bienvenid@", "author": "DevRex" },
             { "message": "Desarrollador", "author": "DevRex" },
             { "message": "Mejor servidor OJOLAND", "author": "DevRex" },
             { "message": "Con mucho amor", "author": "DevRex" }
         ];
-        
-        let splashes = await this.fetchSplashes();
-
-        if (splashes && Array.isArray(splashes) && splashes.length > 0) {
-            console.log("Using fetched splashes");
-        } else {
-            console.log("Using default splashes");
-            splashes = defaultSplashes;
-        }
 
         let splash = splashes[Math.floor(Math.random() * splashes.length)];
         this.splashMessage.textContent = splash.message;
@@ -128,7 +98,7 @@ class Splash {
         let latest;
 
         if (os.platform() == 'darwin') latest = this.getLatestReleaseForOS('mac', '.dmg', latestRelease);
-        else if (os == 'linux') latest = this.getLatestReleaseForOS('linux', '.appimage', latestRelease);
+        else if (os.platform() == 'linux')latest = this.getLatestReleaseForOS('linux', '.appimage', latestRelease);
 
         this.setStatus(`Actualización disponible<br><div class="download-update">Descargar</div>`);
         document.querySelector(".download-update").addEventListener("click", () => {
@@ -163,7 +133,7 @@ class Splash {
     }
 
     setStatus(text) {
-        this.message.innerHTML = text;
+        this.message.innerHTML = sanitizeHTML(text);
     }
 
     toggleProgress() {

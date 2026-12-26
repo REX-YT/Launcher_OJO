@@ -8,7 +8,8 @@ import Home from './panels/home.js';
 import Settings from './panels/settings.js';
 import LogsSystem from "./logsSystem.js";
 
-import Snowfall from './snow.js';
+import snow from './snow.js';
+import { escapeHTML } from './utils/sanitize.js';
 
 // import modules
 import { logger, config, changePanel, database, popup,
@@ -41,8 +42,8 @@ class Launcher {
       console.log("Iniciando Launcher...");
 
         this.shortcut()
+        this.PantallaCarga()
         await setBackground()
-        new Snowfall("snowCanvas"); // Inicia los copos de nieve
         this.initFrame();
         this.config = await config.GetConfig().then(res => res).catch(err => err);
         if (await this.config.error) return this.errorConnect()
@@ -62,13 +63,13 @@ class Launcher {
           this.applyPerformanceModeOverrides();
           
           setPerformanceMode(true);
-        } else {
-          this.PantallaCarga();
         }
 
      }
-     
+
+        snow.setEnabled(!configClient?.launcher_config?.performance_mode);
         this.createPanels(Login, Home, Settings);
+        this.OcultarPantallaCarga();
         setBackgroundMusic();
         await this.verifyDiscordAccount();
     }
@@ -83,57 +84,22 @@ class Launcher {
         new logger(pkg.name, '#7289da')
     }
 
+    // La pantalla ya se ve desde el HTML; esto es solo un límite por si el arranque se atasca
     PantallaCarga() {
-    
-      if (this.loadingDisplayTimer) {
-        clearTimeout(this.loadingDisplayTimer);
-      }
-      
-      const loadingOverlay = document.querySelector('.loading-overlay');
-      if (loadingOverlay) {
-        loadingOverlay.classList.add('active');
-        loadingOverlay.style.visibility = 'visible';
-        loadingOverlay.style.opacity = '1';
-        loadingOverlay.style.display = 'flex';
-      }
-      
-      this.loadingDisplayTimer = setTimeout(() => {
-        this.OcultarPantallaCarga();
-      }, 3000);
+      this.loadingDisplayTimer = setTimeout(() => this.OcultarPantallaCarga(), 10000);
     }
 
+    // Tapa todo, popups incluidos: hay que ocultarla antes de mostrar cualquier mensaje
     OcultarPantallaCarga() {
+      clearTimeout(this.loadingDisplayTimer);
       const loadingOverlay = document.querySelector('.loading-overlay');
-      if (!loadingOverlay) {
-        console.warn("No se encontró elemento loading-overlay");
-        return;
-      }
-      
-      
-      const configClient = this.db.readData('configClient');
-      if (configClient && configClient.launcher_config && configClient.launcher_config.performance_mode) {
-        loadingOverlay.style.transition = 'none';
-        loadingOverlay.style.opacity = '0';
-        loadingOverlay.style.visibility = 'hidden';
-        loadingOverlay.classList.remove('active');
-        return;
-      }
-      
-      try {
-        loadingOverlay.classList.remove('active');
-        
-        setTimeout(() => {
-          loadingOverlay.style.opacity = '0';
-          loadingOverlay.style.visibility = 'hidden';
-        }, 800);
-      } catch (err) {
-        console.error("Error al ocultar pantalla de carga:", err);
-        loadingOverlay.style.opacity = '0';
-        loadingOverlay.style.visibility = 'hidden';
-        loadingOverlay.style.display = 'none';
-      }
+      if (!loadingOverlay) return;
+
+      loadingOverlay.classList.remove('active');
+      loadingOverlay.style.opacity = '';
+      loadingOverlay.style.visibility = '';
     }
-    
+
 
     shortcut() {
         document.addEventListener('keydown', e => {
@@ -154,33 +120,24 @@ class Launcher {
       window.console = window.logger2.launcher;
   
       window.onerror = (message, source, lineno, colno, error) => {
-        console.error(error);
-        source = source.replace(`${window.location.origin}/app/`, "");
-        let stack = error.stack
-          .replace(
-            new RegExp(
-              `${window.location.origin}/app/`.replace(/\//g, "\\/"),
-              "g"
-            ),
-            ""
-          )
+        console.error(error || message);
+        this.OcultarPantallaCarga();
+        const base = `${window.location.origin}/app/`;
+        const file = escapeHTML(String(source).split(base).join(""));
+        const stack = escapeHTML(String(error?.stack || "").split(base).join(""))
           .replace(/\n/g, "<br>")
           .replace(/\x20/g, "&nbsp;");
-        new popup().openPopup(
-          "Se ha producido un error.",
-          `
-              <b>Error:</b> ${error.message}<br>
-              <b>Archivo:</b> ${source}:${lineno}:${colno}<br>
-              <b>Stacktrace:</b> ${stack}`,
-          "warning",
-          {
-            value: "Relancer",
-            func: () => {
-              document.body.classList.add("hide");
-              win.reload();
-            },
-          }
-        );
+        new popup().openPopup({
+          title: "Se ha producido un error.",
+          content: `
+              <b>Error:</b> ${escapeHTML(error?.message || message)}<br>
+              <b>Archivo:</b> ${file}:${lineno}:${colno}<br>
+              <b>Stacktrace:</b> ${stack}<br><br>
+              Pulsa OK para reiniciar el launcher.`,
+          color: "red",
+          options: true,
+          callback: () => ipcRenderer.send('main-window-reload'),
+        });
         document.body.classList.remove("hide");
         return true;
       };
@@ -286,7 +243,7 @@ class Launcher {
         }
         let span = document.createElement("span");
         span.classList.add(type);
-        span.innerHTML = `${final.join(" ")}<br>`
+        span.innerHTML = `${escapeHTML(final.join(" "))}\n`
           .replace(/\x20/g, "&nbsp;")
           .replace(/\n/g, "<br>");
   
@@ -323,6 +280,7 @@ class Launcher {
     }
 
     errorConnect() {
+        this.OcultarPantallaCarga();
         new popup().openPopup({
             title: this.config.error.code,
             content: this.config.error.message,
@@ -729,20 +687,17 @@ class Launcher {
             configClient = await this.db.readData('configClient')
             account_selected = configClient ? configClient.account_selected : null
 
-            if (!account_selected) {
-                let uuid = accounts[0].ID
-                if (uuid) {
-                    configClient.account_selected = uuid
-                    await this.db.updateData('configClient', configClient)
-                    accountSelect(uuid)
-                }
-            }
-
             if (!accounts.length) {
-                config.account_selected = null
-                await this.db.updateData('configClient', config);
+                configClient.account_selected = null
+                await this.db.updateData('configClient', configClient);
                 popupRefresh.closePopup()
                 return changePanel("login");
+            }
+
+            if (!accounts.some(account => account.ID == account_selected)) {
+                configClient.account_selected = accounts[0].ID
+                await this.db.updateData('configClient', configClient)
+                accountSelect(accounts[0])
             }
 
             popupRefresh.closePopup()

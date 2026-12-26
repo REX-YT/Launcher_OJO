@@ -50,20 +50,7 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Check API_TOKEN presence
-        run: |
-          if [ -z "$API_TOKEN" ]; then
-            echo "❌ API_TOKEN is missing"
-            exit 1
-          else
-            echo "✅ API_TOKEN detected (hidden for security)"
-          fi
-        shell: bash
-        env:
-          API_TOKEN: ${{ secrets.API_TOKEN }}
-
       - name: Build Launcher
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          API_TOKEN: ${{ secrets.API_TOKEN }}
         run: npm run build

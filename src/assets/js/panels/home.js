@@ -4,6 +4,8 @@
  */
 import { config, database, logger, changePanel, appdata, setStatus, pkg, popup, 
     discordAccount, toggleMusic, fadeOutAudio, setBackgroundMusic, getUsername } from '../utils.js'
+import { escapeHTML, sanitizeHTML } from '../utils/sanitize.js'
+import snow from '../snow.js'
 
 const { Launch } = require('minecraft-java-core')
 const { shell, ipcRenderer } = require('electron')
@@ -57,7 +59,7 @@ class Home {
                         <div class="news-header">
                             <img class="server-status-icon" src="assets/images/icon.png">
                             <div class="header-text">
-                                <div class="title">${News.title}</div>
+                                <div class="title">${escapeHTML(News.title)}</div>
                             </div>
                             <div class="date">
                                 <div class="day">${date.day}</div>
@@ -66,8 +68,8 @@ class Home {
                         </div>
                         <div class="news-content">
                             <div class="bbWrapper">
-                                <p>${News.content.replace(/\n/g, '</br>')}</p>
-                                <p class="news-author">Autor - <span>${News.author}</span></p>
+                                <p>${sanitizeHTML(String(News.content ?? '').replace(/\n/g, '<br>'))}</p>
+                                <p class="news-author">Autor - <span>${escapeHTML(News.author)}</span></p>
                             </div>
                         </div>`
                     newsElement.appendChild(blockNews);
@@ -279,17 +281,17 @@ class Home {
                         instance.whitelist.map(whitelist => {
                             if (whitelist == auth?.name) {
                                 if (instance.name == instanceSelect) {
-                                    instancesListPopup.innerHTML += `<div id="${instance.name}" class="instance-elements active-instance">${instance.name}</div>`
+                                    instancesListPopup.innerHTML += `<div id="${escapeHTML(instance.name)}" class="instance-elements active-instance">${escapeHTML(instance.name)}</div>`
                                 } else {
-                                    instancesListPopup.innerHTML += `<div id="${instance.name}" class="instance-elements">${instance.name}</div>`
+                                    instancesListPopup.innerHTML += `<div id="${escapeHTML(instance.name)}" class="instance-elements">${escapeHTML(instance.name)}</div>`
                                 }
                             }
                         })
                     } else {
                         if (instance.name == instanceSelect) {
-                            instancesListPopup.innerHTML += `<div id="${instance.name}" class="instance-elements active-instance">${instance.name}</div>`
+                            instancesListPopup.innerHTML += `<div id="${escapeHTML(instance.name)}" class="instance-elements active-instance">${escapeHTML(instance.name)}</div>`
                         } else {
-                            instancesListPopup.innerHTML += `<div id="${instance.name}" class="instance-elements">${instance.name}</div>`
+                            instancesListPopup.innerHTML += `<div id="${escapeHTML(instance.name)}" class="instance-elements">${escapeHTML(instance.name)}</div>`
                         }
                     }
                 }
@@ -379,7 +381,7 @@ class Home {
                 
                 const tooltip = document.createElement('div');
                 tooltip.classList.add('tooltip');
-                tooltip.innerHTML = text;
+                tooltip.textContent = text;
                 document.body.appendChild(tooltip);
                 
                 const rect = element.getBoundingClientRect();
@@ -505,7 +507,7 @@ class Home {
 async startGame() {
     let launch = new Launch();
     const configClient = await this.db.readData('configClient');
-    const instance = await config.getInstanceList();
+    const instance = await config.getInstanceList(true); // al jugar, datos recientes
     const authenticator = await this.db.readData('accounts', configClient.account_selected);
     const options = instance.find(i => i.name == configClient.instance_selct);
 
@@ -577,6 +579,7 @@ async startGame() {
     });
 
     launch.on('data', (e) => {
+        snow.setGameRunning(true);
         progressBar.style.display = "none";
         if (configClient.launcher_config.closeLauncher === 'close-launcher') {
             ipcRenderer.send("main-window-hide");
@@ -587,6 +590,7 @@ async startGame() {
     });
 
     launch.on('close', (code) => {
+        snow.setGameRunning(false);
         if (configClient.launcher_config.closeLauncher === 'close-launcher') {
             ipcRenderer.send("main-window-show");
         }
@@ -607,6 +611,7 @@ async startGame() {
             msg.includes('The user aborted a request') ||
             msg.includes('ECONNRESET');
 
+        snow.setGameRunning(false);
         ipcRenderer.send('main-window-progress-reset');
 
         if (isNetworkError) {

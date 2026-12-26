@@ -295,10 +295,8 @@ class Login {
               content:
                 "Esta cuenta está protegida y no puede ser usada en este dispositivo. Por favor, contacta con el administrador si crees que esto es un error.",
               color: "red",
-              options: {
-                value: "Entendido",
-                event: resolve,
-              },
+              options: true,
+              callback: resolve,
             });
           });
 

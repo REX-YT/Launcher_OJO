@@ -4,6 +4,7 @@
  */
 
 import { changePanel, accountSelect, database, Slider, config, setStatus, popup, appdata, setBackground, setPerformanceMode, isPerformanceModeEnabled } from '../utils.js'
+import snow from '../snow.js';
 const { ipcRenderer } = require('electron');
 const os = require('os');
 const fs = require('fs');
@@ -338,7 +339,8 @@ class Settings {
                 let configClient = await this.db.readData('configClient');
                 configClient.launcher_config.performance_mode = performanceModeCheckbox.checked;
                 await this.db.updateData('configClient', configClient);
-                
+                snow.setEnabled(!performanceModeCheckbox.checked);
+
                 let performanceModePopup = new popup();
                 let dialogResult = await new Promise((resolve) => {
                     performanceModePopup.openDialog({

@@ -9,6 +9,9 @@ const { ipcRenderer } = require('electron')
 
 let dev = process.env.NODE_ENV === 'dev';
 
+// Una sola conexión por tabla: la librería abre una nueva en cada inicialización y no la cierra
+const tables = new Map();
+
 class database {
     async creatDatabase(tableName, tableConfig) {
         return await nodedatabase.intilize({
@@ -21,9 +24,14 @@ class database {
     }
 
     async getDatabase(tableName) {
-        return await this.creatDatabase(tableName, {
-            json_data: DataType.TEXT.TEXT,
-        });
+        if (!tables.has(tableName)) {
+            const table = this.creatDatabase(tableName, {
+                json_data: DataType.TEXT.TEXT,
+            });
+            tables.set(tableName, table);
+            table.catch(() => tables.delete(tableName));
+        }
+        return await tables.get(tableName);
     }
 
     async createData(tableName, data) {
@@ -59,7 +67,8 @@ class database {
 
     async updateData(tableName, data, key = 1) {
         let table = await this.getDatabase(tableName);
-        await nodedatabase.updateData(table, { json_data: JSON.stringify(data) }, key)
+        // La librería mete el valor entre comillas simples sin escaparlo
+        await nodedatabase.updateData(table, { json_data: JSON.stringify(data).replace(/'/g, "''") }, key)
     }
 
     async deleteData(tableName, key = 1) {

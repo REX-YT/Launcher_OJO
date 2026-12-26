@@ -2,7 +2,8 @@ import config from '../js/utils/config.js';
 const os = require('os');
 const https = require('https');
 
-let res = await config.GetConfig();
+// Máximo de caracteres del log que se adjunta (se conserva el final)
+const MAX_LOG_CHARS = 1000000;
 
 // Función para verificar conectividad
 const checkConnectivity = (url) => {
@@ -51,15 +52,22 @@ export const sendClientReport = async (logContent) => {
     const payload = {
         embeds: [{
             title: "📢 Nuevo Reporte",
-            description: `${logContent}\n\n${systemInfo}\n**Conectividad:**\n${connectivityInfo}`,
+            description: `${systemInfo}\n**Conectividad:**\n${connectivityInfo}`.slice(0, 4096),
             color: 16711680, // Rojo
             timestamp: new Date().toISOString()
         }]
     };
-    
-    fetch(res.discord_webhook, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-    }).catch(console.error);
+
+    // El log va como archivo adjunto porque la descripción admite solo 4096 caracteres
+    const body = new FormData();
+    body.append('payload_json', JSON.stringify(payload));
+    body.append('files[0]', new Blob([logContent.slice(-MAX_LOG_CHARS)], { type: 'text/plain' }), 'launcher-log.txt');
+
+    try {
+        const { discord_webhook } = await config.GetConfig();
+        const response = await fetch(discord_webhook, { method: "POST", body });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch (error) {
+        console.error('No se pudo enviar el reporte:', error);
+    }
 };

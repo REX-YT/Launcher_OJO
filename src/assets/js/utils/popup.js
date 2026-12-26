@@ -4,6 +4,7 @@
  */
 
 const { ipcRenderer } = require('electron');
+import { sanitizeHTML } from './sanitize.js';
 
 export default class popup {
     constructor() {
@@ -21,25 +22,24 @@ export default class popup {
         this.popup.style.display = 'flex';
         if (info.background == false) this.popup.style.background = 'none';
         else this.popup.style.background = '#000000b3'
-        this.popupTitle.innerHTML = info.title;
+        this.popupTitle.innerHTML = sanitizeHTML(info.title);
         this.popupContent.style.color = info.color ? info.color : '#e21212';
-        this.popupContent.innerHTML = info.content;
+        this.popupContent.innerHTML = sanitizeHTML(info.content);
 
         if (info.options) {
             this.popupOptions.style.display = 'flex';
             this.okButton.style.display = 'flex';
             this.cancelButton.style.display = 'none';
             this.acceptButton.style.display = 'none';
-        }
 
-        if (this.popupOptions.style.display !== 'none') {
-            this.okButton.addEventListener('click', () => {
+            // onclick sustituye el manejador anterior en vez de acumularlos
+            this.okButton.onclick = () => {
                 if (info.exit) return ipcRenderer.send('main-window-close');
-                try {
-                    info.callback();
-                } catch (error) {}
                 this.closePopup();
-            })
+                info.callback?.();
+            };
+        } else {
+            this.popupOptions.style.display = 'none';
         }
     }
 
@@ -47,9 +47,9 @@ export default class popup {
         this.popup.style.display = 'flex';
         if (info.background == false) this.popup.style.background = 'none';
         else this.popup.style.background = '#000000b3'
-        this.popupTitle.innerHTML = info.title;
+        this.popupTitle.innerHTML = sanitizeHTML(info.title);
         this.popupContent.style.color = info.color ? info.color : '#fc9f9f';
-        this.popupContent.innerHTML = info.content;
+        this.popupContent.innerHTML = sanitizeHTML(info.content);
 
         if (info.options) {
             this.popupOptions.style.display = 'flex';
@@ -59,19 +59,15 @@ export default class popup {
             this.cancelButton.style.order = '2';
             this.acceptButton.style.order = '1';
         }
-        const cancelButton = document.getElementById('cancelButton');
-        cancelButton.addEventListener('click', () => {
+        this.cancelButton.onclick = () => {
             this.closePopup();
             info.callback('cancel');
-        });
-        this.popupOptions.appendChild(cancelButton);
+        };
 
-        const acceptButton = document.getElementById('acceptButton');
-        acceptButton.addEventListener('click', () => {
+        this.acceptButton.onclick = () => {
             this.closePopup();
             info.callback('accept');
-        });
-        this.popupOptions.appendChild(acceptButton);
+        };
     }
 
     closePopup() {

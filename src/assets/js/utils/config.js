@@ -11,8 +11,28 @@ let url = pkg.user ? `${pkg.url}/${pkg.user}` : pkg.url
 let config = `${url}/launcher/config-launcher/config.json`;
 let news = `${url}/launcher/news-launcher/news.json`;
 
+const CACHE_MS = 60000;
+
 class Config {
+    cache = new Map();
+    lastInstances = [];
+
+    // Reutiliza la respuesta durante un minuto; los fallos no se guardan
+    cached(key, load, force = false) {
+        const entry = this.cache.get(key);
+        if (!force && entry && Date.now() - entry.time < CACHE_MS) return entry.value;
+
+        const value = load();
+        this.cache.set(key, { value, time: Date.now() });
+        value.catch(() => this.cache.delete(key));
+        return value;
+    }
+
     GetConfig() {
+        return this.cached('config', () => this.fetchConfig());
+    }
+
+    fetchConfig() {
         return new Promise((resolve, reject) => {
             nodeFetch(config).then(async config => {
                 if (config.status === 200) return resolve(config.json());
@@ -23,9 +43,20 @@ class Config {
         })
     }
 
-    async getInstanceList() {
+    async getInstanceList(force = false) {
+        try {
+            this.lastInstances = await this.cached('instances', () => this.fetchInstanceList(), force);
+        } catch (error) {
+            console.error('No se pudo obtener la lista de instancias:', error);
+        }
+        return this.lastInstances;
+    }
+
+    async fetchInstanceList() {
         let urlInstance = `${url}/files`
-        let instances = await nodeFetch(urlInstance).then(res => res.json()).catch(err => err)
+        const response = await nodeFetch(urlInstance)
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        let instances = await response.json()
         let instancesList = []
         instances = Object.entries(instances)
 

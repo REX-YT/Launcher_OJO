@@ -14,6 +14,7 @@ import logger from './utils/logger.js';
 import popup from './utils/popup.js';
 import { skin2D } from './utils/skin.js';
 import slider from './utils/slider.js';
+import { escapeHTML } from './utils/sanitize.js';
 let username = '';
 let DiscordUsername = '';
 let DiscordPFP = '';
@@ -186,8 +187,9 @@ async function addAccount(data) {
     else {
         try {
             if (data?.name) {
-                let response = await fetch(`https://mineskin.eu/helm/${data.name}`);
-                if (response.ok) skin = `https://mineskin.eu/helm/${data.name}`;
+                const helm = `https://mineskin.eu/helm/${encodeURIComponent(data.name)}`;
+                let response = await fetch(helm);
+                if (response.ok) skin = helm;
                 else skin = false;
             }
         } catch (error) {
@@ -198,12 +200,12 @@ async function addAccount(data) {
     div.classList.add("account");
     div.id = data.ID;
     div.innerHTML = `
-        <div class="profile-image" ${skin ? 'style="background-image: url(' + skin + ');"' : ''}></div>
+        <div class="profile-image" ${skin ? 'style="background-image: url(' + escapeHTML(skin) + ');"' : ''}></div>
         <div class="profile-infos">
-            <div class="profile-pseudo">${data.name}</div>
-            <div class="profile-uuid">${data.uuid}</div>
+            <div class="profile-pseudo">${escapeHTML(data.name)}</div>
+            <div class="profile-uuid">${escapeHTML(data.uuid)}</div>
         </div>
-        <div class="delete-profile" id="${data.ID}">
+        <div class="delete-profile" id="${escapeHTML(data.ID)}">
             <div class="icon-account-delete delete-profile-icon"></div>
         </div>
     `
@@ -374,7 +376,7 @@ async function discordAccount() {
     if (discordUsername !== '') {
         discordUsernameText.textContent = discordUsername;
         discordPFPElement.src = discordPFP;
-        discordLogoutBtn.addEventListener('click', async () => {
+        discordLogoutBtn.onclick = async () => {
             const logoutPopup = new popup();
             const result = await new Promise(resolve => {
                 logoutPopup.openDialog({
@@ -412,7 +414,7 @@ async function discordAccount() {
                 options: true
             });
         }
-        });
+        };
 
     } else {
         discordAccountManagerTitle.style.display = 'none';
@@ -446,7 +448,7 @@ async function setStatus(opt) {
     }
     instanceIcon.src = opt.icon || './assets/images/icon.png'
     let { ip, port, nameServer } = opt
-    nameServerElement.innerHTML = nameServer
+    nameServerElement.textContent = nameServer
     const options = { query: true }; 
 
     const startTime = Date.now();
@@ -459,7 +461,7 @@ async function setStatus(opt) {
         statusServerElement.classList.remove('red')
         document.querySelector('.status-player-count').classList.remove('red')
         statusServerElement.innerHTML = `En línea - ${ping} ms`
-        playersOnline.innerHTML = statusServer.players.online
+        playersOnline.textContent = statusServer.players.online
     } else {
         statusServerElement.classList.add('red')
         statusServerElement.innerHTML = `Apagado - 0 ms`

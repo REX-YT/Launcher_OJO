@@ -14,6 +14,7 @@ const express = require('express');
 
 const UpdateWindow = require("./assets/js/windows/updateWindow.js");
 const MainWindow = require("./assets/js/windows/mainWindow.js");
+const pkg = require('../package.json');
 
 let dev = process.env.NODE_ENV === 'dev';
 let server;
@@ -136,8 +137,9 @@ ipcMain.handle('open-discord-auth', async () => {
             maximizable: false,
             resizable: false,
             webPreferences: {
-                nodeIntegration: true,
+                nodeIntegration: false,
                 contextIsolation: true,
+                sandbox: true,
             }
         });
 

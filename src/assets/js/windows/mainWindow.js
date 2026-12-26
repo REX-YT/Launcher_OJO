@@ -5,6 +5,7 @@
 
 const { app, BrowserWindow, Menu, screen } = require("electron");
 const path = require("path");
+const blockNavigation = require("./blockNavigation.js");
 const os = require("os");
 const pkg = require("../../../../package.json");
 const proportionWidth = 1280 / 1920;
@@ -49,6 +50,7 @@ function createWindow() {
             nodeIntegration: true
         },
     });
+    blockNavigation(mainWindow);
     Menu.setApplicationMenu(null);
     mainWindow.setMenuBarVisibility(false);
     mainWindow.loadFile(path.join(`${app.getAppPath()}/src/launcher.html`));

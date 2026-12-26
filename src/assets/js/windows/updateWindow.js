@@ -6,6 +6,7 @@
 "use strict";
 const { app, BrowserWindow, Menu } = require("electron");
 const path = require("path");
+const blockNavigation = require("./blockNavigation.js");
 const os = require("os");
 let dev = process.env.DEV_TOOL === 'open';
 let updateWindow = undefined;
@@ -35,6 +36,7 @@ function createWindow() {
             nodeIntegration: true
         },
     });
+    blockNavigation(updateWindow);
     Menu.setApplicationMenu(null);
     updateWindow.setMenuBarVisibility(false);
     updateWindow.loadFile(path.join(`${app.getAppPath()}/src/index.html`));
