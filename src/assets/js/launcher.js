@@ -370,29 +370,10 @@ class Launcher {
           console.log("Verificando token de discord...");
           isTokenValid = await this.checkTokenValidity();
         } catch (error) {
-          let discorderrdialog = new popup();
-    
-          let dialogResult = await new Promise((resolve) => {
-            discorderrdialog.openDialog({
-              title: "Error de autenticación",
-              content:
-                "No se ha podido verificar la sesión de Discord. <br><br>Quieres volver a intentarlo?",
-              options: true,
-              callback: resolve,
-            });
-          });
-    
-          if (dialogResult === "cancel") {
-            configClient.discord_token = null;
-            await this.db.updateData("configClient", configClient);
-            await this.verifyDiscordAccount();
-            return;
-          } else {
-            await this.verifyDiscordAccount();
-            return;
-          }
+          console.error("No se pudo comprobar la sesión de Discord:", error);
+          return this.retryDiscordVerification();
         }
-    
+
         if (!isTokenValid) {
           let discorderrdialog = new popup();
           console.error("Token de discord no válido");
@@ -415,6 +396,7 @@ class Launcher {
                 color: 'var(--color)'
             });
                       ipcRenderer.send('main-window-close');
+            return;
           } else {
             let retry = true;
     
@@ -458,10 +440,9 @@ class Launcher {
               }
             }
     
-            if (token) {
-              configClient.discord_token = token;
-              await this.db.updateData("configClient", configClient);
-            }
+            if (!token) return; // el jugador ha cerrado el launcher
+            configClient.discord_token = token;
+            await this.db.updateData("configClient", configClient);
           }
         } else {
           token = configClient.discord_token;
@@ -473,9 +454,11 @@ class Launcher {
           color: "var(--color)",
           background: false,
         });
-        isMember = (await this.isUserInGuild(token, pkg.discord_server_id))
-          .isInGuild;
-          verifypopup.closePopup();
+        const membership = await this.isUserInGuild(token, pkg.discord_server_id);
+        verifypopup.closePopup();
+        // Si la comprobación falla no sabemos si es miembro: se conserva la sesión
+        if (membership.error) return this.retryDiscordVerification();
+        isMember = membership.isInGuild;
         if (!isMember) {
           let discorderrdialog = new popup();
     
@@ -506,27 +489,41 @@ class Launcher {
         }
       }
     
+      async retryDiscordVerification() {
+        const dialogResult = await new Promise((resolve) => {
+          new popup().openDialog({
+            title: "Sin conexión con Discord",
+            content:
+              "No se ha podido comprobar tu cuenta. Revisa tu conexión a internet.<br><br>¿Quieres volver a intentarlo? Si cancelas, se cerrará el launcher.",
+            options: true,
+            callback: resolve,
+          });
+        });
+
+        if (dialogResult === "cancel") {
+          ipcRenderer.send('main-window-close');
+          return;
+        }
+        await this.verifyDiscordAccount();
+      }
+
+      // false: hay que iniciar sesión. Lanza un error si no se puede saber.
       async checkTokenValidity() {
         let configClient = await this.db.readData("configClient");
         let token = configClient.discord_token;
-        if (!token || token == "" || token == null) return false;
-        try {
-          const response = await fetch("https://discord.com/api/users/@me", {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          });
-    
-          if (response.ok) {
-            return true;
-          } else {
-            return false;
-          }
-        } catch (error) {
-          return false;
-        }
+        if (!token) return false;
+
+        const response = await fetch("https://discord.com/api/users/@me", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (response.ok) return true;
+        if (response.status === 401 || response.status === 403) return false;
+        throw new Error(`Discord respondió HTTP ${response.status}`);
       }
-    
+
       async isUserInGuild(accessToken, guildId) {
         let username;
         let userpfp;

@@ -75,6 +75,12 @@ class database {
         let table = await this.getDatabase(tableName);
         await nodedatabase.deleteData(table, key)
     }
+
+    // deleteData borra un solo registro (el 1 por defecto); esto vacía la tabla
+    async deleteAllData(tableName) {
+        let table = await this.getDatabase(tableName);
+        await nodedatabase.deleteAllData(table)
+    }
 }
 
 export default database;
