@@ -631,7 +631,10 @@ async startGame() {
         progressBar.max = size;
     });
 
+    let launched = false;
+
     launch.on('data', (e) => {
+        launched = true;
         snow.setGameRunning(true);
         endDownload();
         progressBar.style.display = "none";
@@ -658,8 +661,16 @@ async startGame() {
     });
 
     // --- MANEJO DE ERRORES ---
+    // La librería avisa de cada archivo que falla y sigue descargando los demás:
+    // aquí solo se anota, y se decide qué mostrar cuando ha terminado
+    let firstError = null;
     launch.on('error', (err) => {
-        const msg = err?.message || err?.error || '';
+        firstError ??= err;
+        console.warn(err);
+    });
+
+    const showFailure = (err) => {
+        const msg = String(err?.message || err?.error || '');
         const isNetworkError =
             msg.includes('ERR_CONNECTION_RESET') ||
             msg.includes('network error') ||
@@ -673,7 +684,7 @@ async startGame() {
 
         if (isNetworkError) {
             console.warn('[OJOLAND-Launcher]: Descarga interrumpida por red.');
-            infoStarting.innerHTML = `Descarga interrumpida. Pulsa "Iniciar" para reanudar.`;
+            infoStarting.innerHTML = `Descarga interrumpida. Pulsa "Jugar" para reanudar.`;
 
             // 🔹 Detener y limpiar UI
             infoStartingBOX.style.display = "block";
@@ -702,10 +713,25 @@ async startGame() {
         infoStarting.innerHTML = `Verificación`;
         new logger(pkg.name, '#7289da');
         console.error(err);
-    });
+    };
 
     // --- LANZAR EL PROCESO ---
-    launch.Launch(opt);
+    // Launch() no espera a start(), que es quien descarga y abre el juego: hay que engancharse a él
+    let started = false;
+    const start = launch.start.bind(launch);
+    launch.start = () => {
+        started = true;
+        return start().then(
+            () => { if (!launched) showFailure(firstError); },
+            (error) => showFailure(firstError ?? error)
+        );
+    };
+
+    // Si Launch() rechaza las opciones, start() no llega a ejecutarse
+    launch.Launch(opt).then(
+        () => { if (!started) showFailure(firstError); },
+        showFailure
+    );
 }
 
 
